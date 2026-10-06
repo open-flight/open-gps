@@ -1,9 +1,26 @@
 #pragma once
 #include <Arduino.h>
-#include <Wire.h>
-#include <SparkFun_u-blox_GNSS_v3.h>
 #include "config.h"
 #include "model.h"
+
+// One navigation solution from the receiver.
+struct GpsFix {
+  bool ok = false;         // usable 2D/3D fix
+  uint8_t fixType = 0;     // 0 none, 2 = 2D, 3 = 3D (u-blox numbering)
+  uint8_t siv = 0;
+  int32_t lat_e7 = 0, lon_e7 = 0;
+  uint32_t hacc_mm = 0;
+  uint32_t unix = 0;
+  uint32_t atMs = 0;       // millis() when received
+};
+
+// GpsReceiver talks to the hardware: begin(bus), present(), read(fix) returns true when a new
+// solution arrived, and standby() before power-off.
+#if BOARD_FEATHER_REVTFT
+#include "gps_mtk.h"  // Adafruit Ultimate GPS FeatherWing, NMEA over UART
+#else
+#include <Wire.h>
+#include <SparkFun_u-blox_GNSS_v3.h>
 
 // The u-blox library reads the module's "bytes waiting" count (registers 0xFD/0xFE)
 // and then reads that many bytes. Now and then the count comes back corrupted (the
@@ -34,20 +51,9 @@ class Gnss : public DevUBLOXGNSS {
   ClampedI2C bus_;
 };
 
-// Wraps the NEO-M9N. Call poll() every loop. Marking a point averages every good
-// fix over GPS_MARK_WINDOW_MS, which noticeably tightens the position vs one fix.
-class Gps {
+// SparkFun NEO-M9N over Qwiic, UBX with auto-PVT.
+class GpsReceiver {
  public:
-  struct Fix {
-    bool ok = false;         // usable 2D/3D fix with gnssFixOk
-    uint8_t fixType = 0;
-    uint8_t siv = 0;
-    int32_t lat_e7 = 0, lon_e7 = 0;
-    uint32_t hacc_mm = 0;
-    uint32_t unix = 0;
-    uint32_t atMs = 0;       // millis() when received
-  };
-
   bool begin(TwoWire& wire) {
     for (int i = 0; i < 5 && !present_; i++) {
       present_ = gnss_.begin(wire);
@@ -63,9 +69,8 @@ class Gps {
 
   bool present() const { return present_; }
 
-  void poll() {
-    if (!present_ || !gnss_.getPVT()) return;  // non-blocking with autoPVT
-    Fix f;
+  bool read(GpsFix& f) {
+    if (!present_ || !gnss_.getPVT()) return false;  // non-blocking with autoPVT
     f.fixType = gnss_.getFixType();
     f.siv = gnss_.getSIV();
     f.ok = gnss_.getGnssFixOk() && (f.fixType == 2 || f.fixType == 3 || f.fixType == 4);
@@ -74,6 +79,31 @@ class Gps {
     int32_t acc = gnss_.getHorizontalAccEst();
     f.hacc_mm = acc < 0 ? 0 : (uint32_t)acc;
     f.unix = (gnss_.getDateValid() && gnss_.getTimeValid()) ? gnss_.getUnixEpoch() : 0;
+    return true;
+  }
+
+  void standby() {}  // power::sleep() cuts the Qwiic rail
+
+ private:
+  Gnss gnss_;
+  bool present_ = false;
+};
+#endif
+
+// Wraps the receiver. Call poll() every loop. Marking a point averages every good
+// fix over GPS_MARK_WINDOW_MS, which noticeably tightens the position vs one fix.
+class Gps {
+ public:
+  using Fix = GpsFix;
+
+  template <typename Bus>
+  bool begin(Bus& bus) { return rx_.begin(bus); }
+  bool present() const { return rx_.present(); }
+  void standby() { rx_.standby(); }
+
+  void poll() {
+    Fix f;
+    if (!rx_.read(f)) return;
     f.atMs = millis();
     last_ = f;
     if (marking_ && f.ok && f.hacc_mm <= GPS_MAX_GOOD_HACC_MM) {
@@ -114,8 +144,7 @@ class Gps {
   void cancelMark() { marking_ = false; }
 
  private:
-  Gnss gnss_;
-  bool present_ = false;
+  GpsReceiver rx_;
   Fix last_;
   bool marking_ = false;
   uint32_t markStart_ = 0;
