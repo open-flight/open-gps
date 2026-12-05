@@ -1,0 +1,5 @@
+[
+  {"course": "Chambers Bay"},
+  {"course": "Gold Mountain", "subcourse": "Olympic", "name": "Gold Mountain Olympic", "short_name": "Gold Mtn Olympic"},
+  {"course": "Gold Mountain", "subcourse": "Cascade", "name": "Gold Mountain Cascade", "short_name": "Gold Mtn Cascade"}
+]

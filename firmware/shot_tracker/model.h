@@ -39,7 +39,8 @@ struct RoundHeader {
   uint32_t startUnix = 0;
   uint8_t currentHole = 1;
   uint8_t finished = 0;
-  uint8_t reserved[2] = {0, 0};
+  uint8_t course = 0;       // compiled-in course played (green distances, pars): 1 = first, 0 = none
+  uint8_t reserved = 0;
 };
 
 struct Round {

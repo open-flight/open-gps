@@ -35,6 +35,8 @@ void screen(){ step(300); printf("---- %s ----\n%s", scrName(), g_screen.c_str()
 void walkYards(double yd){ g_lat += yd*0.9144/111194.9; step(100); }
 int menuIndex(const char* label){ for(int i=0;i<menuCount;i++) if(!strcmp(menu[i].label,label)) return i; return -1; }
 void pick(const char* label){ int i=menuIndex(label); if(i<0){ printf("  FAIL no menu item %s\n",label); fails++; return;} turn(i-menuSel); click(); }
+// Home -> New round, answering the course question (a menu label) when course data is compiled in.
+void startRound(const char* courseLabel=nullptr){ pick("New round"); if(HAVE_COURSE) pick(courseLabel ? courseLabel : "No course data"); }
 
 int main(){
 #if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
@@ -43,7 +45,14 @@ int main(){
   setup(); step(200);
   expect(scr==Scr::Home,"boots to home");
   pick("New round");
-  expect(scr==Scr::Club && round_.h.currentHole==1,"new round, hole 1, club select");
+#if HAVE_COURSE
+  expect(scr==Scr::Menu && !strcmp(menuTitle,"COURSE") && menuCount==course::count()+2,"new round asks for the course: one row per course, none, back");
+  expect(!strcmp(menu[menuSel].label,"No course data"),"away from every course it defaults to none");
+  screen();
+  pick("Back"); expect(scr==Scr::Home && !strcmp(menu[0].label,"New round"),"Back from the course menu returns home");
+  startRound();
+#endif
+  expect(scr==Scr::Club && round_.h.currentHole==1 && !round_.h.course,"new round, hole 1, club select");
   screen();
   // Drive: 250 yds
   click(); expect(scr==Scr::Mark,"marking start");
@@ -98,7 +107,7 @@ int main(){
   turn(1); click(); expect(scr==Scr::Home && !round_.active(),"round finished, back home");
   expect(storage::currentRoundId()==0,"no current round pointer after finish");
   screen();
-  pick("New round"); click(); step(2600); walkYards(222); screen(); hold(); pick("Scorecard"); screen(); click(); pick("GPS status"); screen(); click();
+  startRound(); click(); step(2600); walkYards(222); screen(); hold(); pick("Scorecard"); screen(); click(); pick("GPS status"); screen(); click();
   pick("End round"); screen(); turn(1); click(); expect(scr==Scr::Home,"second round ended");
   // delete a saved round from the device
   expect(countRounds()==2,"two saved rounds");
@@ -124,13 +133,62 @@ int main(){
   step(60000); expect(!charging,"lagging positive rate doesn't undo a fresh unplug");
   step(CHG_SETTLE_MS); expect(charging,"settled rate is trusted again");
   g_crate=-3; step(2000); expect(!charging,"settled negative rate = not charging");
+#if HAVE_COURSE
+  // Green distances from the compiled-in courses (course_data.h: Chambers Bay, Gold Mountain Olympic and Cascade)
+  { int f,c,b; startRound("Chambers Bay");
+    expect(round_.h.course && !greenNow(f,c,b),"course round: no green distances away from the course");
+    hold(); pick("End round"); turn(1); click(); step(4500);
+    g_lat=47.2030390; g_lon=-122.5733313; step(1000);  // hole 1 tee, ~489 yds straight to the green
+    pick("New round"); expect(scr==Scr::Menu && menuSel==0,"at the course the course menu defaults to it");
+    click(); expect(scr==Scr::Club && round_.h.course==1,"course round started");
+    char label[32]; roundLabel(label,sizeof label); expect(!strcmp(label,"H1 P4 Shot 1"),"header shows the par");
+    bool ok=greenNow(f,c,b); printf("  H1 tee: F%d C%d B%d\n",f,c,b);
+    expect(ok && f<c && c<b && b-f>=10 && b-f<=60,"hole 1 tee: front < centre < back, sensible green depth");
+    expect(c>=475 && c<=505,"hole 1 tee to green centre ~489 yds");
+    screen();
+    click(); step(2600); walkYards(-100); screen();  // tee shot in flight; footer shows the green
+    expect(scr==Scr::Flight,"in flight with green distance");
+    hold(); pick("Cancel this shot"); turn(1); click();
+    g_lat=47.2040273; g_lon=-122.5790989; step(1000);  // hole 1 pin
+    ok=greenNow(f,c,b); printf("  H1 pin: F%d C%d B%d\n",f,c,b);
+    expect(ok && f==0 && c<=25 && b>c,"standing on the green: front 0");
+    hold(); pick("Go to hole..."); turn(2); screen(); click();
+    g_lat=47.2073358; g_lon=-122.5777199; step(1000);  // hole 3 tee, par 3
+    ok=greenNow(f,c,b); printf("  H3 tee: F%d C%d B%d\n",f,c,b);
+    expect(round_.h.currentHole==3 && ok && c>=180 && c<=215 && f<c && c<b,"hole 3 tee: ~198 yds to the green");
+    round_.reset(); scr=Scr::Home; setup(); step(1000);  // RESET mid-round keeps the course
+    expect(round_.h.course && round_.h.currentHole==3 && greenNow(f,c,b),"resumed round keeps its course");
+    hold(); pick("End round"); turn(1); click(); expect(scr==Scr::Home,"course round ended");
+    step(4500); startRound();  // same spot, but played without course data
+    roundLabel(label,sizeof label);
+    expect(!round_.h.course && !greenNow(f,c,b) && !strcmp(label,"H1 Shot 1"),"no-course round on the course: no greens or pars");
+    screen();
+    hold(); pick("End round"); turn(1); click(); step(4500);
+    // Gold Mountain: two courses in one golf_course area, interleaved
+    expect(!course::hole(0,1) && !course::hole(course::count()+1,1) && !course::hole(2,19),"no hole data outside the built courses");
+    g_lat=47.5206461; g_lon=-122.7515407; step(1000);  // Olympic hole 1 tee
+    pick("New round"); expect(scr==Scr::Menu && !strcmp(menu[menuSel].label,"Gold Mtn Olympic"),"at the Olympic first tee the menu defaults to Olympic");
+    click(); roundLabel(label,sizeof label); expect(round_.h.course==2 && !strcmp(label,"H1 P4 Shot 1"),"Olympic round, hole 1 par 4");
+    ok=greenNow(f,c,b); printf("  Olympic H1 tee: F%d C%d B%d\n",f,c,b);
+    expect(ok && c>=400 && c<=450 && f<c && c<b,"Olympic hole 1 tee: ~430 yds to its own green");
+    screen();
+    hold(); pick("End round"); turn(1); click(); step(4500);
+    g_lat=47.5196497; g_lon=-122.7480674; step(1000);  // Cascade hole 1 tee
+    pick("New round"); expect(scr==Scr::Menu && !strcmp(menu[menuSel].label,"Gold Mtn Cascade"),"at the Cascade first tee the menu defaults to Cascade");
+    click(); roundLabel(label,sizeof label); expect(round_.h.course==3 && !strcmp(label,"H1 P5 Shot 1"),"Cascade round, hole 1 par 5");
+    ok=greenNow(f,c,b); printf("  Cascade H1 tee: F%d C%d B%d\n",f,c,b);
+    expect(ok && c>=350 && c<=385 && f<c && c<b,"Cascade hole 1 tee: ~367 yds straight to its own green (434 round the dogleg)");
+    expect(courseHole(7) && courseHole(7)->par==3,"Cascade hole 7 is par 3 (map also has golf:par=7)");
+    hold(); pick("End round"); turn(1); click();
+    g_lat=47.6; g_lon=-122.3; step(4500); }  // let the round-ended toast clear
+#endif
 #if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
   // Feather hardware: boot commands, NeoPixel, button repeat, partial screen pushes
   expect(Serial1.out.find("$PMTK251,57600*2C\r\n")==0 && Serial1.baud==GPS_BAUD,"GPS switched to 57600 baud");
   expect(Serial1.out.find("$PMTK314,0,1,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0*29\r\n")!=std::string::npos,"GPS set to RMC+GGA+GSA");
   expect(Serial1.out.find("$PMTK220,250*29\r\n")!=std::string::npos,"GPS set to 4 Hz");
   expect(g_panelErrors==0,"every TFT write inside the panel");
-  pick("New round"); expect(g_led==0x002800,"NeoPixel green when ready");
+  startRound(); expect(g_led==0x002800,"NeoPixel green when ready");
   expect(labs((long)round_.h.startUnix-(long)(1790000000+millis()/1000))<=1,"round start time decoded from NMEA date");
   { uint8_t before=dialSel; g_pins[PIN_BTN_DOWN]=HIGH; step(1000); g_pins[PIN_BTN_DOWN]=LOW; step(40);
     expect(dialSel-before>=5,"holding down auto-repeats"); }

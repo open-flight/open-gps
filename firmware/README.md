@@ -14,7 +14,7 @@ There's one control, the dial:
 
 ## Playing a round
 
-1. From the home screen, choose **New round**. The round starts on hole 1.
+1. From the home screen, choose **New round**. If course data is compiled in, pick the course, or **No course data** to play anywhere else. The course is pre-selected when the GPS puts you within 2 km of it; where several courses share a site, it's the one whose first tee is closest. The round starts on hole 1.
 2. **Pick a club.** Turn the dial and the club name shows on screen.
 3. **Click at the ball.** The device averages GPS for 2.5 s ("Hold still"). That marks the start of the shot.
 4. **Walk to the ball.** The screen shows the live distance from the start.
@@ -46,6 +46,25 @@ There's one control, the dial:
 **Saved rounds** (home screen) lists the newest 9 rounds as `#id date shots`; `*` marks a round that was never finished. Click a round to delete it (asks to confirm, defaults to No). Older rounds appear as newer ones are deleted, or remove them over USB with `rm <id>`.
 
 **If there's no GPS fix when you mark:** you get a choice of *Try again*, *Save without GPS* or *Cancel*. Save without GPS keeps the stroke count correct, but that shot has no distance.
+
+## Green distances (course data)
+
+In a round started with the course (see **New round** above), the club screen shows the distance to the **centre** of the current hole's green in the middle, with the **front** (`F`) and **back** (`B`) on either side. Front and back are measured along the line from you to the centre of the green, so they change with your angle of approach. On the green, the front shows 0. The header adds the par (`H4 P5 Shot 2`), the walk-to-ball screen shows the distance to the green in its footer, and **Go to hole…** shows each hole's par and length.
+
+The distances follow the hole the tracker is on, so keep it in step with *Hole out* or *Next hole*. They show `--` with no GPS fix or when you're more than 1.5 km from the green.
+
+The courses live in `shot_tracker/course_data.h`, built on your computer from OpenStreetMap. Nothing is downloaded at the course. The repo ships Chambers Bay and Gold Mountain's Olympic and Cascade courses, listed in `tools/course/courses.json`. To change them, edit that list (up to 8 courses), then run this from the repository root, rebuild and upload:
+
+```bash
+python3 tools/course/make_course.py --list tools/course/courses.json      # every course in the list
+python3 tools/course/make_course.py --course "Chambers Bay"               # just one, by its name on openstreetmap.org
+python3 tools/course/make_course.py --course "..." --par 4,4,3,5,...      # if the map has no pars
+python3 tools/course/make_course.py --course "Gold Mountain" --subcourse Olympic   # one course of a site with several
+```
+
+Each list entry takes the same options as the command line (`course`, `subcourse`, `name`, `short_name`, `par`, `osm_json`, `save_osm`). Saved rounds remember their course by its position in the list, so add new courses at the end.
+
+The course must have `golf=hole` lines (numbered with `ref`, running tee to pin, with `par`) and `golf=green` areas on OpenStreetMap. Where one golf course area holds several courses, `--subcourse` picks a course's holes by the name of their `type=sport` + `golf=course` relation, or failing that their `golf:course:name` or `description` tag. The script stops with an error if a hole doesn't end at a green, or if two holes share a number (several courses, no `--subcourse`). Accuracy is only as good as the mapping. A round started with **No course data** works exactly as it did before course data existed, and the choice is saved with the round, so it survives a RESET. Delete `course_data.h` to build without the course question at all. Map data © OpenStreetMap contributors, ODbL 1.0.
 
 ## Storage and resume
 
@@ -239,7 +258,7 @@ At boot the serial monitor prints `tft=1 buttons=1 gps=1 fuel=1 fs=1`. `gps=0` m
 
 - Penalty strokes and provisional balls.
 - Picking which club list to carry.
-- Pin or green positions.
+- Daily pin positions (green distances use the centre of the green).
 - Auto sleep between holes.
 - BLE sync to a phone.
 

@@ -22,6 +22,7 @@
 #include "power.h"
 #include "storage.h"
 #include "gps.h"
+#include "course.h"
 #include "input.h"
 #include "ui.h"
 
@@ -48,7 +49,7 @@ MarkFor markFor = MarkFor::Start;
 enum Action : uint8_t {
   A_NONE, A_BACK, A_NEW_ROUND, A_NEXT_HOLE, A_GOTO_HOLE, A_UNDO, A_SCORECARD, A_GPS,
   A_END_ROUND, A_POWER_OFF, A_ROUNDS_INFO, A_RETRY_MARK, A_SAVE_NO_GPS, A_CANCEL_MARK,
-  A_FINISH_ROUND, A_PICK_ROUND, A_DELETE_ROUND, A_HOME,
+  A_FINISH_ROUND, A_PICK_ROUND, A_DELETE_ROUND, A_HOME, A_START_COURSE, A_START_NO_COURSE,
 };
 
 uint8_t dialSel = 0;         // 0..NUM_CLUBS-1 = club, NUM_CLUBS = "Hole out"
@@ -183,6 +184,18 @@ void openHome() {
   go(Scr::Home);
 }
 
+// New round: play one of the compiled-in courses, or without course data (any other course).
+// Pre-selects the course the GPS puts us at.
+void openCourseMenu() {
+  menuReset("COURSE", Scr::Home);
+  for (uint8_t c = 1; c <= course::count(); c++) menuAdd(course::info(c)->short_name, A_START_COURSE, c);
+  menuAdd("No course data", A_START_NO_COURSE);
+  menuAdd("Back", A_HOME);
+  uint8_t here = gps.hasFix() ? course::nearest(gps.fix().lat_e7, gps.fix().lon_e7) : 0;
+  menuSel = here ? here - 1 : course::count();
+  go(Scr::Menu);
+}
+
 void openRoundMenu() {
   menuReset("MENU", roundHome());
   menuAdd("Back", A_BACK);
@@ -207,8 +220,9 @@ void openMarkFailed() {
 // ---------------------------------------------------------------------------
 // round logic
 // ---------------------------------------------------------------------------
-void newRound() {
+void newRound(uint8_t courseNo) {
   round_.reset();
+  round_.h.course = courseNo;
   round_.h.id = storage::allocateId();
   round_.h.startUnix = gps.fix().unix;
   round_.h.currentHole = 1;
@@ -318,7 +332,9 @@ void doAction(Action a) {
   switch (a) {
     case A_BACK: menuGoBack(); break;
     case A_HOME: openHome(); break;
-    case A_NEW_ROUND: newRound(); break;
+    case A_NEW_ROUND: if (HAVE_COURSE) openCourseMenu(); else newRound(0); break;
+    case A_START_COURSE: newRound(menu[menuSel].arg); break;
+    case A_START_NO_COURSE: newRound(0); break;
     case A_NEXT_HOLE:
       if (round_.h.currentHole >= NUM_HOLES) holeOut(); else gotoHole(round_.h.currentHole + 1);
       break;
@@ -504,9 +520,25 @@ void drawFooter(const char* s) {
   else ui.center(56, s);
 }
 
+// The course data for hole n of this round, or nullptr when the round is played without it.
+const course::CourseHole* courseHole(uint8_t n) { return course::hole(round_.h.course, n); }
+
 void roundLabel(char* buf, size_t n) {
   uint8_t h = round_.h.currentHole;
-  snprintf(buf, n, "H%u Shot %u", h, round_.strokesOnHole(h) + (round_.inFlight() ? 0 : 1));
+  unsigned shot = round_.strokesOnHole(h) + (round_.inFlight() ? 0 : 1);
+  if (const course::CourseHole* c = courseHole(h)) snprintf(buf, n, "H%u P%u Shot %u", h, c->par, shot);
+  else snprintf(buf, n, "H%u Shot %u", h, shot);
+}
+
+// Front/centre/back of the current hole's green from the latest fix, in display units.
+// False when the course has no data for this hole, there's no fix, or we're not on the course.
+bool greenNow(int& front, int& center, int& back) {
+  course::GreenDist d;
+  if (!gps.hasFix() || !course::greenDistances(round_.h.course, round_.h.currentHole, gps.fix().lat_e7, gps.fix().lon_e7, d)) return false;
+  front = (int)lround(toDisplayUnits(d.front));
+  center = (int)lround(toDisplayUnits(d.center));
+  back = (int)lround(toDisplayUnits(d.back));
+  return true;
 }
 
 void drawBigDistance(int d, int y) {
@@ -533,18 +565,32 @@ void render() {
     case Scr::Club: {
       roundLabel(buf, sizeof buf);
       drawHeader(buf);
+      // With course data the club moves up to make room for the green: F <centre> B.
+      const bool green = courseHole(round_.h.currentHole) != nullptr;
+      const int y = green ? 12 : 20;
       ui.medium();
       const char* name = dialSel == DIAL_HOLE_OUT ? "Hole out" : CLUBS[dialSel];
-      ui.center(20, name);
-      if (dialSel == DIAL_HOLE_OUT) ui.art((Ui::W - ui.width(name)) / 2 - 15, 20, ICON_FLAG, 16);
-      ui.text(0, 20, "<");
-      ui.right(20, ">");
+      ui.center(y, name);
+      if (dialSel == DIAL_HOLE_OUT) ui.art((Ui::W - ui.width(name)) / 2 - 15, y, ICON_FLAG, 16);
+      ui.text(0, y, "<");
+      ui.right(y, ">");
+      if (green) {
+        int f, c, b;
+        bool ok = greenNow(f, c, b);
+        if (ok) snprintf(buf, sizeof buf, "%d", c); else strcpy(buf, "--");
+        ui.center(30, buf);
+        ui.small();
+        if (ok) snprintf(buf, sizeof buf, "F%d", f); else strcpy(buf, "F");
+        ui.text(0, 34, buf);
+        if (ok) snprintf(buf, sizeof buf, "B%d", b); else strcpy(buf, "B");
+        ui.right(34, buf);
+      }
       const Shot* s = round_.last();
       if (dialSel == DIAL_HOLE_OUT) snprintf(buf, sizeof buf, "click: finish hole %u", round_.h.currentHole);
       else if (s && lastResult >= 0 && !(s->flags & SHOT_PUTT)) snprintf(buf, sizeof buf, "last: %s %d%s", CLUBS[s->club % NUM_CLUBS], lastResult, USE_YARDS ? "y" : "m");
       else snprintf(buf, sizeof buf, "click at the ball");
       ui.small();
-      ui.center(42, buf);
+      ui.center(green ? 47 : 42, buf);
       snprintf(buf, sizeof buf, "total %u   hold=menu", round_.totalStrokes());
       drawFooter(buf);
       break;
@@ -568,7 +614,10 @@ void render() {
       if (s && s->start.valid && gps.hasFix())
         d = (int)lround(toDisplayUnits(distanceMeters(s->start.lat_e7, s->start.lon_e7, gps.fix().lat_e7, gps.fix().lon_e7)));
       drawBigDistance(d, 14);
-      drawFooter("click at your ball");
+      int f, c, b;
+      if (greenNow(f, c, b)) snprintf(buf, sizeof buf, "click ball  green %d", c);
+      else strcpy(buf, "click at your ball");
+      drawFooter(buf);
       break;
     }
 
@@ -584,7 +633,10 @@ void render() {
       drawHeader("Go to hole");
       snprintf(buf, sizeof buf, "%u", holeSel);
       ui.bigText((Ui::W - Ui::bigWidth(buf)) / 2, 14, buf);
-      snprintf(buf, sizeof buf, "%u strokes so far", round_.strokesOnHole(holeSel));
+      if (const course::CourseHole* h = courseHole(holeSel))
+        snprintf(buf, sizeof buf, "Par %u %d%s  %u shots", h->par, (int)lround(toDisplayUnits(h->length_m)),
+                 USE_YARDS ? "y" : "m", round_.strokesOnHole(holeSel));
+      else snprintf(buf, sizeof buf, "%u strokes so far", round_.strokesOnHole(holeSel));
       drawFooter(buf);
       break;
 
