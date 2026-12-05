@@ -14,7 +14,7 @@ static const char* scrName(){ const char* n[]={"Home","Club","Mark","Flight","Re
 void step(uint32_t ms){ for(uint32_t t=0;t<ms;t+=5){ g_millis+=5; loop(); } }
 int fails=0;
 void expect(bool c,const char* what){ printf("  %s %s\n", c?"ok  ":"FAIL", what); if(!c) fails++; }
-#if BOARD_FEATHER_REVTFT
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
 // Buttons: D0 (up) idles HIGH, D1/D2 idle LOW. One press of up/down is one detent.
 void press(int pin,uint32_t ms){ g_pins[pin]=!g_pins[pin]; step(ms); g_pins[pin]=!g_pins[pin]; step(40); }
 void turn(int n){ for(int i=0;i<abs(n);i++) press(n>0?PIN_BTN_DOWN:PIN_BTN_UP,40); }
@@ -37,7 +37,7 @@ int menuIndex(const char* label){ for(int i=0;i<menuCount;i++) if(!strcmp(menu[i
 void pick(const char* label){ int i=menuIndex(label); if(i<0){ printf("  FAIL no menu item %s\n",label); fails++; return;} turn(i-menuSel); click(); }
 
 int main(){
-#if BOARD_FEATHER_REVTFT
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
   g_pins[PIN_BTN_UP]=HIGH; Serial1.feed=gpsFeed;
 #endif
   setup(); step(200);
@@ -124,7 +124,7 @@ int main(){
   step(60000); expect(!charging,"lagging positive rate doesn't undo a fresh unplug");
   step(CHG_SETTLE_MS); expect(charging,"settled rate is trusted again");
   g_crate=-3; step(2000); expect(!charging,"settled negative rate = not charging");
-#if BOARD_FEATHER_REVTFT
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
   // Feather hardware: boot commands, NeoPixel, button repeat, partial screen pushes
   expect(Serial1.out.find("$PMTK251,57600*2C\r\n")==0 && Serial1.baud==GPS_BAUD,"GPS switched to 57600 baud");
   expect(Serial1.out.find("$PMTK314,0,1,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0*29\r\n")!=std::string::npos,"GPS set to RMC+GGA+GSA");

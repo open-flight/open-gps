@@ -111,7 +111,7 @@ tft=1 buttons=1 gps=1 fuel=1 fs=1
 
 How to play a round is in [README.md](README.md#playing-a-round). Wherever it says "turn the dial", use D0/D2; for "click", press D1.
 
-Two settings in `firmware/shot_tracker/config.h` you may want to change. Re-run step 5 after editing.
+Two settings in `firmware/shot_tracker/boards/feather_revtft.h` you may want to change. Re-run step 5 after editing.
 - **Up and down feel backwards:** swap the numbers for `PIN_BTN_UP` and `PIN_BTN_DOWN`.
 - **Screen is upside down:** change `TFT_ROTATION` from `3` to `1`.
 

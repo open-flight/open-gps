@@ -3,7 +3,7 @@
 #include <Wire.h>
 #include "config.h"
 
-// Included by input.h on the Reverse TFT Feather. The three buttons stand in for the Twist:
+// Reverse TFT Feather controls (interface in input.h). The three buttons stand in for the Twist:
 // up/down turn the dial one detent (repeating while held), a short press of select clicks, and
 // holding select is the long press. The onboard NeoPixel takes the place of the dial's LED.
 // Click vs long-press is timed the same way as the Twist, so a long press never also clicks.

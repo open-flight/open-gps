@@ -623,7 +623,7 @@ void render() {
       drawHeader("GPS status");
       const Gps::Fix& f = gps.fix();
       ui.small();
-      if (!gps.present()) { ui.center(24, "GPS not detected"); ui.center(34, BOARD_FEATHER_REVTFT ? "check GPS wing" : "check Qwiic cable"); break; }
+      if (!gps.present()) { ui.center(24, "GPS not detected"); ui.center(34, BOARD_GPS_HINT); break; }
       snprintf(buf, sizeof buf, "fix %u  sats %u  %s", f.fixType, f.siv, gps.hasFix() ? "OK" : "--");
       ui.text(0, 13, buf);
       snprintf(buf, sizeof buf, "acc +/- %.1f m", f.hacc_mm / 1000.0f);
@@ -728,13 +728,8 @@ void setup() {
   // nearly always on this load, and then only samples every 45 s.
   if (fuelOk) fuel.disableHibernate();
   bool fsOk = storage::begin();
-#if BOARD_FEATHER_REVTFT
-  bool gpsOk = gps.begin(Serial1);
-  Serial.printf("tft=%d buttons=%d gps=%d fuel=%d fs=%d\n", ui.present(), input.present(), gpsOk, fuelOk, fsOk);
-#else
-  bool gpsOk = gps.begin(Wire);
-  Serial.printf("oled=%d twist=%d gps=%d fuel=%d fs=%d\n", ui.present(), input.present(), gpsOk, fuelOk, fsOk);
-#endif
+  bool gpsOk = gps.begin();
+  Serial.printf("%s: display=%d input=%d gps=%d fuel=%d fs=%d\n", BOARD_NAME, ui.present(), input.present(), gpsOk, fuelOk, fsOk);
 
   uint32_t cur = storage::currentRoundId();
   if (cur && storage::load(cur, round_) && round_.active()) {

@@ -109,3 +109,5 @@ class TftDisplay {
   uint8_t buf_[W * H / 8];    // 1 bit per pixel, rows top to bottom, MSB = leftmost
   uint8_t shown_[W * H / 8];  // what the panel shows now
 };
+
+using Display = TftDisplay;  // a 128x64 frame scaled onto the Feather's TFT

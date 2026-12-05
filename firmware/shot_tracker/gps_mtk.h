@@ -4,7 +4,7 @@
 #include "config.h"
 
 // Adafruit Ultimate GPS FeatherWing (MTK3339 / PA1616), NMEA over the Feather's UART.
-// Included by gps.h; provides the same GpsReceiver interface as the u-blox driver there.
+// Provides the GpsReceiver interface described in gps.h.
 //
 // NMEA has no horizontal accuracy field, so hacc_mm is estimated as HDOP x GPS_HDOP_UERE_MM.
 // The module outputs GGA, GSA then RMC each epoch; a fix is reported once the epoch's RMC

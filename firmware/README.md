@@ -174,17 +174,21 @@ Normally the ESP32-S3 resets itself into upload mode over USB. If the firmware c
 
 | File | Contents |
 |---|---|
-| `config.h` | Board selection and pins, clubs, units, timings, GPS averaging |
+| `config.h` | Board selection, clubs, units, timings, GPS averaging |
+| `boards/*.h` | One per board: pins, hardware settings, and which driver files to use |
 | `model.h` | Round/shot structs and distance maths |
 | `storage.h` | LittleFS persistence and GeoJSON/CSV export |
-| `gps.h` | Averaged marking, plus the NEO-M9N receiver |
-| `input.h` | Dial click/long-press handling |
-| `ui.h` | OLED helpers |
-| `power.h` | Peripheral power rails and deep sleep |
-| `gps_mtk.h` | Feather only: Ultimate GPS FeatherWing receiver (NMEA) |
-| `buttons.h` | Feather only: three buttons and the NeoPixel standing in for the Twist |
-| `tft.h` | Feather only: the OLED drawing calls `ui.h` uses, rendered on the TFT |
+| `gps.h` | Averaged marking, shared by both GPS drivers |
+| `input.h` | Input events, shared by both input drivers |
+| `ui.h` | Screen drawing helpers |
+| `power.h` | Power interface: rails on at boot, deep sleep |
+| `gps_ublox.h` / `gps_mtk.h` | GPS drivers: NEO-M9N (UBX over I2C) / Ultimate GPS FeatherWing (NMEA over UART) |
+| `input_twist.h` / `input_buttons.h` | Qwiic Twist dial / Feather buttons and NeoPixel |
+| `display_oled.h` / `display_tft.h` | Qwiic OLED / the OLED drawing calls rendered on the Feather's TFT |
+| `power_sparkfun.h` / `power_feather.h` | Each board's power rails and deep sleep |
 | `app.cpp` | State machine, screens and serial commands |
+
+**Adding a board:** write a header in `boards/` with its pins and the names of its driver files, then add it to the selector in `config.h`. That's the only place the firmware checks which board it's built for. The comment there lists what a board header must define, and the build stops with an error if one is missing. Reuse existing drivers where the hardware matches, or add new ones that provide the same interface.
 
 **Host simulation:** `make -C firmware/test` builds the real `app.cpp` against stubbed hardware with sanitizers, once for each board. It plays a scripted round: drives, putts, hole-out, cancel, undo, a RESET mid-shot, a no-fix save, going to hole 18, finishing, exporting and power-off. It asserts the results and checks that no text or graphics run off the 128×64 display. The Feather run plays the same round with button presses and NMEA sentences. It also checks the GPS setup commands, button auto-repeat, the TFT redraws and power-off, and prints each screen as read back off the simulated panel.
 
@@ -212,9 +216,9 @@ Stack the Feather on the FeatherWing with female headers, or put both on a Feath
 | Hold D1 (0.7 s) | Menu | Hold |
 | D2 | Next club / move down (hold to repeat) | Turn right |
 
-The onboard NeoPixel shows the same colours as the dial LED. If up and down feel backwards with your screen orientation, swap `PIN_BTN_UP` and `PIN_BTN_DOWN` in `config.h`. Set `TFT_ROTATION` to `1` to turn the screen upside down. D0 is also BOOT, so don't hold it while pressing RESET unless you mean to enter the bootloader.
+The onboard NeoPixel shows the same colours as the dial LED. If up and down feel backwards with your screen orientation, swap `PIN_BTN_UP` and `PIN_BTN_DOWN` in `boards/feather_revtft.h`. Set `TFT_ROTATION` to `1` to turn the screen upside down. D0 is also BOOT, so don't hold it while pressing RESET unless you mean to enter the bootloader.
 
-**Screen.** The UI is drawn as the same 128×64 frame, with the same fonts, and scaled up to fill the 240×135 TFT. It looks like the OLED, just larger. Change `TFT_FG`/`TFT_BG` in `config.h` for other colours.
+**Screen.** The UI is drawn as the same 128×64 frame, with the same fonts, and scaled up to fill the 240×135 TFT. It looks like the OLED, just larger. Change `TFT_FG`/`TFT_BG` in `boards/feather_revtft.h` for other colours.
 
 **GPS.** At boot the firmware switches the module to 57600 baud and 4 fixes a second. NMEA doesn't report position accuracy, so accuracy is estimated as HDOP × 3 m (`GPS_HDOP_UERE_MM`). With the default `GPS_MAX_GOOD_HACC_MM`, fixes with an HDOP worse than about 2.7 are left out of a mark.
 
