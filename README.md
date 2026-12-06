@@ -18,6 +18,7 @@ A handheld, open-source golf shot tracker built from SparkFun Qwiic parts. Turn 
 | `firmware/test/` | Host simulation (`make -C firmware/test`) | [firmware/README.md](firmware/README.md) |
 | `case/cad/shot_tracker_case.scad` | Enclosure source (single file, all parameters at the top) | [case/README.md](case/README.md) |
 | `case/stl/` | Pre-exported printable parts | [case/README.md](case/README.md) |
+| `tools/course/` | Builds green distances data for a course from OpenStreetMap | [firmware/README.md](firmware/README.md#green-distances-course-data) |
 | `tools/noop-ctags/` | Build workaround for Apple Silicon Macs without Rosetta | [Step 2](#2-build-the-firmware) |
 
 ---
@@ -47,6 +48,9 @@ All parts share one I2C bus and the default addresses don't clash, so **no jumpe
 | Qwiic OLED 1.3" | 0x3D |
 | Qwiic Twist | 0x3F |
 | NEO-M9N GPS | 0x42 |
+
+> [!NOTE]
+> **Alternative build:** the firmware also runs on an Adafruit ESP32-S3 Reverse TFT Feather with the Ultimate GPS FeatherWing. Its three buttons replace the dial. Choose that board when compiling; the parts above and their build are unchanged. Setup guide: [firmware/FEATHER.md](firmware/FEATHER.md).
 
 ---
 
@@ -191,9 +195,9 @@ For an agent without an interactive terminal, this sends commands and captures 8
 make -C firmware/test
 ```
 
-It needs `g++` or `clang++` (C++17). It plays a scripted round (drives, putts, hole-out, cancel, undo, a RESET mid-shot, a no-fix save, finishing, deleting a round, exporting and power-off), and it flags any text or graphics drawn off the 128×64 screen.
+It needs `g++` or `clang++` (C++17). It runs twice, once for the SparkFun parts and once for the [Feather build](firmware/README.md#adafruit-feather-build). Each run plays a scripted round (drives, putts, hole-out, cancel, undo, a RESET mid-shot, a no-fix save, finishing, deleting a round, exporting and power-off), and it flags any text or graphics drawn off the 128×64 screen.
 
-**Verify:** the last line is `0 failures`. AddressSanitizer hangs at startup on recent macOS, so on macOS the Makefile uses UBSan only. Linux uses both.
+**Verify:** both runs end with `0 failures`. AddressSanitizer hangs at startup on recent macOS, so on macOS the Makefile uses UBSan only. Linux uses both.
 
 ### 6. Print and assemble the case
 
@@ -226,13 +230,15 @@ done
 
 There's one control, the dial: **turn** to choose, **click** to select or mark, and **hold** (0.7 s) for the menu.
 
-1. **New round** starts on hole 1.
+1. **New round** asks which course (or *No course data*), then starts on hole 1.
 2. Turn to a club, then **click at the ball**. The device averages GPS for 2.5 s, so hold still.
 3. Walk to the ball. The screen shows the live distance from where you hit.
 4. **Click at the ball** again. The shot distance is shown in large digits and saved.
 5. **Putter:** one click records the putt; there's no landing step.
 6. **Hole out:** turn one step past Putter (the flag icon) and click.
 7. **Saved rounds** on the home screen lists rounds, and you can delete one from there.
+
+**Green distances:** with a course compiled in (Chambers Bay and Gold Mountain's Olympic and Cascade courses ship in the repo), the club screen also shows the distance to the front, centre and back of the current green. Build data for your own courses from OpenStreetMap with `tools/course/make_course.py`. See [firmware/README.md](firmware/README.md#green-distances-course-data).
 
 The header shows the hole and shot, a GPS pin with the satellite count (the pin blinks while searching), and a battery gauge with a bolt while charging. The dial's LED colour shows the state. The full controls, menu, LED colours and storage behaviour are in [firmware/README.md](firmware/README.md).
 
@@ -317,7 +323,7 @@ Enclosure settings are at the top of `case/cad/shot_tracker_case.scad`. The ones
 
 - Penalty strokes and provisional balls
 - Choosing which clubs to carry
-- Pin and green positions, and a course-overlay viewer (the GeoJSON properties are designed for this)
+- Daily pin positions and a course-overlay viewer (the GeoJSON properties are designed for this)
 - Auto sleep between holes
 - BLE sync to a phone
 - An internal patch antenna, and a belt or cart clip
