@@ -2,12 +2,33 @@
 #include <Arduino.h>
 
 // ---------------------------------------------------------------------------
-// Hardware (SparkFun Thing Plus ESP32-S3, from SparkFun's KiCad netlist)
+// Hardware. The board you compile for picks one header from boards/, and this is the
+// only place in the firmware that checks which board it is:
+//   SparkFun Thing Plus ESP32-S3 (default) - Qwiic OLED, Qwiic Twist, NEO-M9N GPS
+//   Adafruit ESP32-S3 Reverse TFT Feather  - built-in TFT and buttons, Ultimate GPS FeatherWing
+//
+// To add a board, write a header that defines:
+//   BOARD_NAME            printed on the serial console at boot
+//   BOARD_GPS_DRIVER      header providing GpsReceiver (see gps.h)
+//   BOARD_INPUT_DRIVER    header providing Input (see input.h)
+//   BOARD_DISPLAY_DRIVER  header providing the Display type (see ui.h)
+//   BOARD_POWER_DRIVER    header providing power::begin() and power::sleep() (see power.h)
+//   BOARD_GPS_PORT        the Wire/Serial object handed to GpsReceiver::begin()
+//   BOARD_GPS_HINT        short hint shown when the GPS isn't detected
+//   PIN_SDA, PIN_SCL, I2C_HZ, plus whatever constants its drivers use
+// then add it below.
 // ---------------------------------------------------------------------------
-constexpr int PIN_QWIIC_EN = 45;  // drives the RT9080 that powers the Qwiic rail (GPS, OLED, Twist)
-constexpr int PIN_SDA = 8;
-constexpr int PIN_SCL = 9;
-constexpr uint32_t I2C_HZ = 400000;
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_REVTFT)
+#include "boards/feather_revtft.h"
+#else
+#include "boards/sparkfun_thing_plus.h"
+#endif
+
+#if !defined(BOARD_NAME) || !defined(BOARD_GPS_DRIVER) || !defined(BOARD_INPUT_DRIVER) || \
+    !defined(BOARD_DISPLAY_DRIVER) || !defined(BOARD_POWER_DRIVER) || !defined(BOARD_GPS_PORT) || \
+    !defined(BOARD_GPS_HINT)
+#error "The board header is missing a BOARD_* definition; see the list above"
+#endif
 
 // ---------------------------------------------------------------------------
 // Battery (MAX17048 fuel gauge)
